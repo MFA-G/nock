@@ -276,10 +276,15 @@ class Scope extends EventEmitter {
     )
   }
 
-  buildFilter() {
-    const filteringArguments = Array.from(arguments) as any[]
+  buildFilter(
+    ...args:
+      | [filter: RegExp, replace: string]
+      | [filter: (candidate: string, requestBody?: any) => string]
+  ): ((candidate: string, requestBody?: any) => string) | undefined {
+    const filter = args[0]
 
-    if (arguments[0] instanceof RegExp) {
+    if (filter instanceof RegExp) {
+      const replace = args[1] as string
       return function (candidate: string) {
         /* istanbul ignore if */
         if (typeof candidate !== 'string') {
@@ -287,33 +292,38 @@ class Scope extends EventEmitter {
             `Nock internal assertion failed: typeof candidate is ${typeof candidate}. If you encounter this error, please report it as a bug.`,
           )
         }
-        return candidate.replace(filteringArguments[0], filteringArguments[1])
+        return candidate.replace(filter, replace)
       }
-    } else if (typeof arguments[0] === 'function') {
-      return arguments[0]
+    } else if (typeof filter === 'function') {
+      return filter
     }
   }
 
-  filteringPath() {
-    this.transformPathFunction = this.buildFilter.apply(this, arguments as any)
-    if (!this.transformPathFunction) {
+  filteringPath(regex: RegExp, replace: string): this
+  filteringPath(filter: (path: string) => string): this
+  filteringPath(...args: [RegExp, string] | [(path: string) => string]) {
+    const filter = this.buildFilter(...args)
+    if (!filter) {
       throw new Error(
         'Invalid arguments: filtering path should be a function or a regular expression',
       )
     }
+    this.transformPathFunction = filter
     return this
   }
 
-  filteringRequestBody() {
-    this.transformRequestBodyFunction = this.buildFilter.apply(
-      this,
-      arguments as any,
-    )
-    if (!this.transformRequestBodyFunction) {
+  filteringRequestBody(regex: RegExp, replace: string): this
+  filteringRequestBody(filter: (body: string, requestBody: any) => string): this
+  filteringRequestBody(
+    ...args: [RegExp, string] | [(body: string, requestBody: any) => string]
+  ) {
+    const filter = this.buildFilter(...args)
+    if (!filter) {
       throw new Error(
         'Invalid arguments: filtering request body should be a function or a regular expression',
       )
     }
+    this.transformRequestBodyFunction = filter
     return this
   }
 
